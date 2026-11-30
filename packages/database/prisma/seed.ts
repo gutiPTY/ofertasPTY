@@ -9,6 +9,7 @@ const CATEGORIAS = [
   "Tecnología",
   "Ropa y Moda",
   "Entretenimiento",
+  "Yappy",
   "Otros",
 ];
 

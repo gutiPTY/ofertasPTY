@@ -22,7 +22,7 @@ export const colors = {
   criticalBg: "#f6e3e3",
 } as const;
 
-// Paleta de categorías (apps/web/components/CategoriaIcon.tsx líneas 77-88).
+// Paleta de categorías (apps/web/components/CategoriaIcon.tsx líneas 87-97).
 export const categoryColors: Record<string, { bg: string; fg: string }> = {
   Bancos: { bg: "#FBE4DC", fg: "#B3361A" },
   Entretenimiento: { bg: "#FDEAD2", fg: "#C34F0C" },
@@ -31,6 +31,7 @@ export const categoryColors: Record<string, { bg: string; fg: string }> = {
   Restaurantes: { bg: "#FBE4DC", fg: "#B3361A" },
   "Ropa y Moda": { bg: "#F3E7F2", fg: "#8A4F82" },
   Tecnología: { bg: "#E4ECF2", fg: "#3B6C93" },
+  Yappy: { bg: "#E2E8F6", fg: "#1D3F8F" },
   Otros: { bg: "#EEE3D4", fg: "#6A5F52" },
 };
 
