@@ -1,6 +1,6 @@
 ---
 name: buscar-ofertas-panama
-description: Busca promociones vigentes y públicas de comercios reales en Panamá por categoría, descarga la imagen de cada una, y las inserta como ofertas PENDIENTE en la base de datos de ofertaspty (usuario INTERNET), evitando duplicados. Usar cuando el usuario pida buscar/cargar ofertas automáticamente desde internet.
+description: Busca promociones vigentes y públicas de comercios reales en Panamá por categoría (incluida la página oficial de promociones de Yappy, que se revisa en cada corrida), descarga la imagen de cada una, y las inserta como ofertas PENDIENTE en la base de datos de ofertaspty (usuario INTERNET), evitando duplicados. Usar cuando el usuario pida buscar/cargar ofertas automáticamente desde internet.
 ---
 
 # Buscar y cargar ofertas para ofertaspty
@@ -8,7 +8,8 @@ description: Busca promociones vigentes y públicas de comercios reales en Panam
 Este skill busca promociones públicas y vigentes de comercios en Panamá, extrae
 sus datos, descarga la imagen de la promoción, y las inserta en la base de
 datos Supabase que alimenta la página web de ofertaspty. Máximo 30 ofertas
-por ejecución, repartidas entre 7 categorías. Evita duplicados.
+por ejecución, repartidas entre 8 categorías (7 por rubro + Yappy). Evita
+duplicados.
 
 ## 0. Configuración (ajustar aquí si el esquema real cambia)
 
@@ -28,7 +29,7 @@ por ejecución, repartidas entre 7 categorías. Evita duplicados.
   mayúscula inicial.
   - Columnas reales (camelCase, exactas — confirmadas contra el schema):
     `id, slug, titulo, descripcion, imagenUrl, precioOriginal, precioOferta,
-    provincia, distrito, direccion, linkExterno, fechaInicio,
+    porcentajeDescuento, provincia, distrito, direccion, linkExterno, fechaInicio,
     fechaVencimiento, estado, destacada, publicadaEn, diaSemana, categoriaId,
     comercioId, creadoPorId, creadoEn, actualizadoEn`.
   - Ojo con estas en particular, que son fáciles de escribir mal: es
@@ -53,11 +54,15 @@ por ejecución, repartidas entre 7 categorías. Evita duplicados.
   | Bancos | 99c37da4-4428-468f-beb5-d1eb9e601345 |
   | Farmacias | d215db94-07f0-4859-b427-da4ea44242f2 |
   | Tecnología | d8b97527-5d07-41ae-a3df-b3a0c339af0c |
+  | Yappy | 3b0d36b6-7679-4d30-ad05-ea608c296ef1 |
 
-  Nota: existe una 8va categoría, "Otros" (id
+  "Yappy" no es un rubro: agrupa **todas** las promociones que se obtienen
+  pagando con Yappy, sea del rubro que sea (ver sección 2.1). Una promo de
+  restaurante "2x1 pagando con Yappy" va en Yappy, no en Restaurantes.
+
+  Nota: existe además la categoría "Otros" (id
   `4ce10eb5-b22e-41bf-8db1-57b430d24fca`), deliberadamente fuera de esta
-  tabla — el alcance original de este skill es 7 categorías. Si el usuario
-  pide agregarla, sumarla acá.
+  tabla. Si el usuario pide agregarla, sumarla acá.
 
   Si el usuario agrega o cambia alguna categoría, actualizar esta tabla (o
   mejor, consultar `GET /categorias` de la API pública al empezar la corrida
@@ -93,21 +98,55 @@ por ejecución, repartidas entre 7 categorías. Evita duplicados.
     usá siempre el bucket `ofertas` para que quede consistente con el resto
     de la app.
 - **Tope total**: 30 ofertas por ejecución del skill (no por categoría).
-  Como meta interna, apunta a ~4 ofertas por categoría, pero prioriza
+  Como meta interna, apunta a ~4 ofertas por categoría de rubro y ~6 para
+  Yappy (su página siempre tiene muchas promos vigentes), pero prioriza
   calidad y vigencia sobre completar el cupo exacto.
 
 ## 1. Verificación inicial
 
 Confirma que `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` están disponibles
-en el entorno antes de empezar. Las 7 categorías y sus ids ya están fijas en
+en el entorno antes de empezar. Las 8 categorías y sus ids ya están fijas en
 la sección 0, no hace falta consultarlas (aunque si querés más robustez ante
 un cambio futuro de categorías, podés confirmarlas contra `GET
 {SUPABASE_URL-de-la-API-pública}/categorias` primero).
 
 ## 2. Buscar ofertas por categoría
 
-Para cada una de las 7 categorías (búsqueda web general, sin sitios fijos
-predefinidos):
+### 2.1 Fuente fija obligatoria: promociones de Yappy
+
+En **cada** corrida, antes de la búsqueda general, recorré la página
+oficial de promociones de Yappy: https://www.yappy.com.pa/promociones/
+Todas las ofertas de esta fuente van con la categoría **Yappy**.
+
+- El listado se carga con JavaScript: renderizalo con Playwright y juntá los
+  links de detalle con forma `https://www.yappy.com.pa/promociones/<slug>/`.
+  El listado mezcla promos vigentes y vencidas, y no viene ordenado por
+  fecha; revisalo entero.
+- Cada página de detalle sí se puede bajar con `curl` (mandá un User-Agent
+  de navegador). Trae título ("Comercio + Yappy"), la mecánica, las
+  condiciones, un texto de vigencia del tipo "Válido ... durante noviembre y
+  diciembre de 2026" y la ubicación después del 📍. La imagen de la promo
+  es el `og:image` de la página (a veces es solo el logo del comercio; se
+  acepta igual).
+- Algunos ítems del listado son posts de blog fuera de `/promociones/`
+  (ej. `/esta-navidad-viene-con-descuentos-increibles-machetazo/`) cuyo
+  contenido no aparece en el HTML plano: renderizalos con Playwright o
+  saltealos.
+- Vigencia: convertí el texto a `fechaInicio`/`fechaVencimiento` (ej.
+  "durante noviembre y diciembre de 2026" → hasta el 31-dic-2026). Si la
+  promo es de un mes que ya pasó, o la página no dice hasta cuándo vale,
+  descartala: no inventes fechas.
+- Armá el título con el beneficio, el comercio y "con Yappy" (ej. "2x1 en
+  entradas del MAC Panamá con Yappy"), y usá la página de detalle como
+  `linkExterno`.
+- Si en la búsqueda general (2.2) aparece una promo que exige pagar con
+  Yappy (por ejemplo en la página de un comercio), también va en la
+  categoría Yappy.
+
+### 2.2 Búsqueda general por rubro
+
+Para cada una de las 7 categorías de rubro (búsqueda web general, sin sitios
+fijos predefinidos):
 
 1. Busca promociones/ofertas vigentes y públicas de comercios panameños
    reales en esa categoría (bancos, cines/entretenimiento, farmacias,
@@ -121,9 +160,10 @@ predefinidos):
      porque `comercioId` va null y esta es la única forma de que el nombre
      del comercio quede reflejado en la oferta.
    - `descripcion`: descripción, incluyendo el % de descuento en el texto
-     cuando se pueda calcular o esté indicado (el esquema no tiene columna
-     propia para el %, así que se documenta en el texto y se usa además
-     para validar que `precioOferta` sea coherente con `precioOriginal`).
+     cuando se pueda calcular o esté indicado (sirve además para validar
+     que `precioOferta` sea coherente con `precioOriginal`).
+   - `porcentajeDescuento`: entero con el % de descuento si está indicado o
+     se puede calcular (2x1 = 50); si no, `null`.
    - `imagenUrl`: se completa en el paso 4, no la dejes como URL externa
      cruda (nunca uses la URL de la fuente original, siempre sube al bucket
      `ofertas` primero).
@@ -264,7 +304,7 @@ rápido) y, si da `403` o el `content-type` no es `image/*`, reintentar con
      -d '{ ... }'
    ```
 6. Detente al llegar a 30 ofertas insertadas en total (sumando todas las
-   categorías), o antes si ya se recorrieron las 7 categorías sin más
+   categorías), o antes si ya se recorrieron las 8 categorías sin más
    candidatas válidas.
 
 ## 6. Resumen final (obligatorio)

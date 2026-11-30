@@ -58,6 +58,14 @@ const ICONS: Record<string, React.ReactNode> = {
       <rect x="30" y="66" width="40" height="6" rx="2" fill="#fff" />
     </>
   ),
+  Yappy: (
+    <>
+      <rect x="30" y="12" width="40" height="76" rx="8" />
+      <rect x="35" y="22" width="30" height="52" rx="3" fill="#fff" />
+      <circle cx="50" cy="48" r="11" />
+      <rect x="44" y="81" width="12" height="3" rx="1.5" fill="#fff" />
+    </>
+  ),
   Otros: (
     <>
       <circle cx="30" cy="50" r="9" />
@@ -84,6 +92,7 @@ export const CATEGORIA_COLORS: Record<string, { bg: string; fg: string }> = {
   Restaurantes: { bg: "#FBE4DC", fg: "#B3361A" },
   "Ropa y Moda": { bg: "#F3E7F2", fg: "#8A4F82" },
   Tecnología: { bg: "#E4ECF2", fg: "#3B6C93" },
+  Yappy: { bg: "#E2E8F6", fg: "#1D3F8F" },
   Otros: DEFAULT_COLOR,
 };
 
